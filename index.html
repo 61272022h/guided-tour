@@ -2213,6 +2213,51 @@
         justify-content: space-between
     }
 
+    .entry-nav {
+        flex-wrap: wrap
+    }
+
+    .entry-nav-actions, .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap
+    }
+
+    .qr-frame {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 18px auto 12px;
+        padding: 14px;
+        width: min(100%, 320px);
+        background: #fff;
+        border: 1px solid #e5dece;
+        border-radius: 18px
+    }
+
+    .qr-frame img {
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated
+    }
+
+    .qr-address {
+        overflow-wrap: anywhere;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #5b6570
+    }
+
+    .qr-print-link {
+        display: inline-block;
+        margin: 12px 0;
+        color: #254367;
+        font-weight: 800;
+        text-decoration: underline;
+        text-underline-offset: 3px
+    }
+
     .wordmark {
         font-size: 17px;
         font-weight: 900;
@@ -2730,6 +2775,7 @@
                     </svg>
                      策展人後台
                 </button>
+                <button type="button" onclick="openSiteQrDialog()" class="outline-small" aria-label="顯示手機版 QR Code">▦ 手機 QR</button>
             </div>
             <div class="passport-cover">
                 <div class="cover-art">
@@ -2865,6 +2911,8 @@
                     </div>
                     <span id="progressDoneBadge" class="hidden text-xs font-black bg-grassGreenDark text-white px-3 py-2 rounded-full shrink-0">五章完成</span>
                 </div>
+
+                <button type="button" onclick="openSiteQrDialog()" class="outline-small" aria-label="顯示手機版 QR Code">▦ 手機 QR</button>
 
                 <!-- 策展人後台按鈕 -->
                 <button onclick="openAdminModal()" class="bg-cream hover:bg-[#EFE7D6] text-morandiBlueDark border-2 border-creamBorder rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 shrink-0 shadow-xs" title="設定 NPC 介紹、Padlet 與各展區連結">
@@ -3123,6 +3171,25 @@
                 <button type="button" class="plain-link" onclick="skipFeedback()">稍後再說</button>
             </div>
         </form>
+    </dialog>
+
+    <dialog id="siteQrDialog" class="passport-panel" aria-labelledby="siteQrTitle">
+        <div class="panel-hd">
+            <span>手機掃碼開啟護照</span>
+            <button type="button" class="panel-close" aria-label="關閉 QR Code" onclick="byId('siteQrDialog').close()">×</button>
+        </div>
+        <div class="panel-main text-center">
+            <h2 id="siteQrTitle" class="panel-title">用手機接續午餐偵探任務</h2>
+            <p class="panel-copy">掃描 QR Code 即可開啟手機版護照。</p>
+            <div class="qr-frame">
+                <img id="siteQrImage" alt="午餐偵探集章護照 QR Code" width="320" height="320" loading="lazy">
+            </div>
+            <p id="siteQrError" class="error-label" role="status" hidden>QR Code 暫時載入失敗，請確認網路連線後再試。</p>
+            <p id="siteQrAddress" class="qr-address"></p>
+            <a id="siteQrVectorLink" class="qr-print-link" target="_blank" rel="noopener noreferrer">開啟可列印的 SVG QR 圖 ↗</a>
+            <button type="button" class="action light" onclick="copyPassportUrl()">複製手機版網址</button>
+            <p class="info-copy mt-3">QR 圖由 goQR 服務即時產生；掃描內容是公開的護照網址。</p>
+        </div>
     </dialog>
 
     <!-- 隱藏的 Canvas 用於產生 PNG 證書圖檔 -->
@@ -3486,6 +3553,7 @@
     // ==========================================
     const CENTRAL_URL = 'https://jodieliang0403.github.io/riceball-npc/?mode=central&bg=transparent';
     const ZONE_HUB_URL = 'https://jodieliang0403.github.io/riceball-npc/?mode=zone&bg=transparent';
+    const PASSPORT_PUBLIC_URL = 'https://61272022h.github.io/guided-tour/';
     const DEFAULT_LINKS = {
         npcUrl: '',
         // 預設尚未設定 NPC 介紹連結，可隨時於策展人後台填入
@@ -4301,6 +4369,47 @@
     }
 
     const byId = id => document.getElementById(id);
+    function qrServiceUrl(format, size) {
+        const query = new URLSearchParams({
+            data: PASSPORT_PUBLIC_URL,
+            size,
+            format,
+            color: '254367',
+            bgcolor: 'ffffff',
+            qzone: '4'
+        });
+        return `https://api.qrserver.com/v1/create-qr-code/?${query.toString()}`;
+    }
+
+    function openSiteQrDialog() {
+        const image = byId('siteQrImage');
+        image.onerror = () => {
+            byId('siteQrError').hidden = false;
+        };
+        byId('siteQrError').hidden = true;
+        image.src = qrServiceUrl('png', '320x320');
+        byId('siteQrAddress').textContent = PASSPORT_PUBLIC_URL;
+        byId('siteQrVectorLink').href = qrServiceUrl('svg', '1000x1000');
+        byId('siteQrDialog').showModal();
+    }
+
+    async function copyPassportUrl() {
+        try {
+            await navigator.clipboard.writeText(PASSPORT_PUBLIC_URL);
+            showToast('已複製手機版網址。');
+        } catch (_) {
+            const field = document.createElement('textarea');
+            field.value = PASSPORT_PUBLIC_URL;
+            field.setAttribute('readonly', '');
+            field.style.position = 'fixed';
+            field.style.opacity = '0';
+            document.body.appendChild(field);
+            field.select();
+            const copied = document.execCommand('copy');
+            field.remove();
+            showToast(copied ? '已複製手機版網址。' : '請複製畫面上的護照網址。');
+        }
+    }
     const switchDialog = byId('switchDialog');
     let switchKind = '';
     let returnToFinish = false;
