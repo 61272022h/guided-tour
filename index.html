@@ -3313,7 +3313,7 @@
                                       四站完成後：NPC 收束提示網址
                                     </label>
                         <input id="adminZoneHubUrl" type="url" placeholder="留空時使用預設四站導覽網址" class="w-full px-3.5 py-2 rounded-xl bg-white border border-creamBorder text-sm text-ink focus:outline-none focus:border-morandiBlue"/>
-                        <p class="info-copy mt-1">先完成產地到餐桌，再完成其餘展區與飯糰小農介紹，最後開放 Padlet 倡議。</p>
+                        <p class="info-copy mt-1">先完成飯糰小農介紹，再依序完成展區 1 至 4，最後開放 Padlet 倡議。</p>
                     </div>
 
                     <div>
@@ -3473,11 +3473,10 @@
     }
 
     function goToCurrentTask() {
-        if (otherExhibitsComplete() && !isStamped('hall1')) {
-            openCompletedZoneGuide();
-            return;
-        }
-        goToQuizStation();
+        const next = visitOrder.find(key => !stepDone(key));
+        if (!next) { scrollToStation('hall1'); return; }
+        scrollToStation(stationFor(next));
+        openActivityGuide(next);
     }
 
     function openCompletedZoneGuide() {
@@ -3582,7 +3581,7 @@
         id: 'hall1',
         tag: '中央大通起點・雙步驟認證',
         title: '展廳一：廚餘 101',
-        highlight: '先完成產地到餐桌，再完成其餘展區與飯糰小農介紹，最後開放 Padlet 倡議留言。',
+        highlight: '先完成飯糰小農介紹，再依序完成展區 1 至 4，最後開放 Padlet 倡議留言。',
         isTwoStepHall1: true,
         stampTitle: '惜食偵探'
     },
@@ -3875,19 +3874,31 @@
     const stationFor = key => key === 'npc' || key === 'padlet' ? 'hall1' : key;
     const isStamped = id => state.status[id] === 'completed';
     const otherExhibitsComplete = () => ['zone1', 'zone2', 'zone3', 'zone4'].every(isStamped);
-    const agricultureComplete = () => isStamped('zone3');
-    const advocacyUnlocked = () => agricultureComplete() && state.hall1Steps.npcDone && otherExhibitsComplete();
-    const requiresAgriculture = key => ['npc','zone1','zone2','zone4'].includes(key);
-    const agricultureLocked = key => requiresAgriculture(key) && !agricultureComplete() && !stepDone(key);
+    const stepDone = key => isStamped(stationFor(key)) ||
+    (key === 'npc' && state.hall1Steps.npcDone) || (key === 'padlet' && state.hall1Steps.padletDone);
+    // 廚餘 101 分成起點介紹與終點倡議，四區依序完成。
+    const visitOrder = ['npc','zone1','zone2','zone3','zone4','padlet'];
+    const visitNames = {npc:'飯糰小農介紹',zone1:'午餐時光',zone2:'黑盒子',
+        zone3:'產地到餐桌',zone4:'未來餐盤',padlet:'Padlet 倡議活動'};
+    const advocacyUnlocked = () => state.hall1Steps.npcDone && otherExhibitsComplete();
+    function blockingStep(key) {
+        const index = visitOrder.indexOf(key);
+        if (index < 0 || stepDone(key)) return '';
+        return visitOrder.slice(0, index).find(previous => !stepDone(previous)) || '';
+    }
+    const activityLocked = key => !!blockingStep(key);
     function allowActivity(key) {
-        if (agricultureLocked(key)) {
-            showToast('請先完成展區 3「產地到餐桌」並領章，再探索其他網站。');
+        const previous = blockingStep(key);
+        if (previous) {
+            showToast('請先完成「' + visitNames[previous] + '」，再開啟「' + visitNames[key] + '」。');
             return false;
         }
         return true;
     }
-    const stepDone = key => isStamped(stationFor(key)) ||
-    (key === 'npc' && state.hall1Steps.npcDone) || (key === 'padlet' && state.hall1Steps.padletDone);
+    function lockedLabel(key) {
+        const previous = blockingStep(key);
+        return previous ? '先完成' + visitNames[previous] : '尚未解鎖';
+    }
     const shortNames = {
         hall1: '廚餘 101',
         zone1: '午餐時光',
@@ -4142,7 +4153,7 @@
             return;
         if (!allowActivity(key)) return;
         if (key === 'padlet' && !advocacyUnlocked()) {
-            showToast('先完成展區 3「產地到餐桌」，再完成其餘展區與飯糰小農介紹，最後開放倡議留言。');
+            showToast('先完成飯糰小農介紹，再依序完成展區 1 至 4，最後開放倡議留言。');
             return;
         }
         const id = stationFor(key);
@@ -4168,7 +4179,7 @@
             return;
         if (!allowActivity(key)) return;
         if (key === 'padlet' && !advocacyUnlocked()) {
-            showToast('先完成展區 3「產地到餐桌」，再完成其餘展區與飯糰小農介紹，倡議留言才會解鎖。');
+            showToast('先完成飯糰小農介紹，再依序完成展區 1 至 4，倡議留言才會解鎖。');
             return;
         }
         const title = key === 'npc' ? '廚餘 101｜飯糰小農介紹'
@@ -4182,7 +4193,7 @@
             steps = ['飯糰小農介紹會在新分頁開啟。', '看完後切回原本護照，按「我看完介紹了」。', '走訪其他四區後，回入口參與 Padlet 留言。'];
         } else if (key === 'padlet') {
             summary = '分享你走訪四個展區後的想法，完成最後的倡議活動。';
-            steps = ['先完成產地到餐桌、其餘展區及飯糰小農介紹。', 'Padlet 會在新分頁開啟，原護照保留進度。', '在 Padlet 留下你對惜食或展覽的想法。', '切回原護照，按「我已經留言了」，填寫回饋後領章。'];
+            steps = ['先完成飯糰小農介紹，再依序完成展區 1 至 4。', 'Padlet 會在新分頁開啟，原護照保留進度。', '在 Padlet 留下你對惜食或展覽的想法。', '切回原護照，按「我已經留言了」，填寫回饋後領章。'];
         } else if (key === 'zone3') {
             summary = '認識食材從產地到餐桌的身分線索，回到護照後完成 3 題小測驗。';
             steps = ['探索展間內容並完成互動，然後返回護照。', '返回護照後按待領章按鈕，即可開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
@@ -4261,7 +4272,7 @@
             state.pending = state.pending.filter(item => item !== 'padlet');
             saveState();
             renderAll();
-            showToast('先完成展區 3「產地到餐桌」，再完成其餘展區與飯糰小農介紹。');
+            showToast('先完成飯糰小農介紹，再依序完成展區 1 至 4。');
             return;
         }
         if (!returnedActivities.has(key)) {
@@ -4299,13 +4310,12 @@
         const marked = stepDone(key);
         const configured = state.links[key + 'Url'];
         const canOpen = validUrl(configured) || key === 'npc';
-        const locked = key === 'padlet' && !advocacyUnlocked();
-        const firstLocked = key === 'npc' && agricultureLocked(key);
+        const locked = activityLocked(key);
         return `<div class="step-line">
                 <p>${title}</p>
                 <div>
-                  ${canOpen && !locked && !firstLocked ? `<button class="plain-link" type="button" onclick="openActivityGuide('${key}')">${linkText} ↗</button>` : ''}
-                  ${marked ? '<span class="step-tag">✓ 已記錄</span>' : firstLocked ? '<span class="step-tag step-locked">先完成產地到餐桌</span>' : locked ? `<span class="step-tag step-locked">${!agricultureComplete() ? '先完成產地到餐桌' : !state.hall1Steps.npcDone ? '完成飯糰小農介紹與其餘展區' : '完成其餘展區後解鎖'}</span>` : `<button class="step-check" type="button" onclick="confirmHallFromButton('${key}')">${confirmText}</button>`}
+                  ${canOpen && !locked ? `<button class="plain-link" type="button" onclick="openActivityGuide('${key}')">${linkText} ↗</button>` : ''}
+                  ${marked ? '<span class="step-tag">✓ 已記錄</span>' : locked ? `<span class="step-tag step-locked">${lockedLabel(key)}</span>` : `<button class="step-check" type="button" onclick="confirmHallFromButton('${key}')">${confirmText}</button>`}
                 </div>
               </div>`;
     }
@@ -4422,12 +4432,9 @@
             return;
         if (!STATIONS.some(st => st.id === id) || isStamped(id))
             return;
-        if (['zone1','zone2','zone4'].includes(id) && !agricultureComplete() && !isStamped(id)) {
-            allowActivity(id);
-            return;
-        }
+        if (id !== 'hall1' && !allowActivity(id)) return;
         if (id === 'hall1' && !advocacyUnlocked()) {
-            showToast('先完成飯糰小農介紹和其他四個展區，再回來完成倡議留言。');
+            showToast('先完成飯糰小農介紹，再依序完成展區 1 至 4，最後完成倡議留言。');
             return;
         }
         if (id === 'hall1' && !(state.hall1Steps.npcDone && state.hall1Steps.padletDone))
@@ -5055,10 +5062,9 @@
         document.getElementById('progressBar').style.width = `${percent}%`;
         const doneBadge = document.getElementById('progressDoneBadge');
         document.getElementById('seeCertificate').hidden = count !== total;
-        document.getElementById('jumpToQuiz').textContent = otherExhibitsComplete() && !isStamped('hall1')
-        ? '查看飯糰小農的完成提示 →'
-        : state.status.zone3 === 'completed'
-        ? '試做第 3 區小測驗' : state.zone3Opened ? '繼續第 3 區小測驗 →' : '前往第 3 區看展與答題 →';
+        const nextStep = visitOrder.find(key => !stepDone(key));
+        document.getElementById('jumpToQuiz').textContent = nextStep
+        ? '下一步：' + visitNames[nextStep] + ' →' : '查看集章結果 →';
         if (count === total) {
             doneBadge.classList.remove('hidden');
         } else {
@@ -5070,13 +5076,13 @@
         if (otherExhibitsComplete() && !isStamped('hall1')) {
             speechEl.textContent = state.hall1Steps.npcDone
             ? '「四個展區都完成了！回到入口完成 Padlet 倡議留言，就能蓋上最後一章。」'
-            : '「四個展區都走訪完成了！回到入口先認識飯糰小農，再完成 Padlet 倡議留言。」';
+            : '「四個展區已完成！請先認識飯糰小農，再完成 Padlet 倡議留言。」';
         } else if (state.hall1Steps.npcDone && !isStamped('hall1')) {
-            speechEl.textContent = '「飯糰小農介紹完成了！請先完成產地到餐桌及其餘展區，最後參與倡議留言。」';
+            speechEl.textContent = '「飯糰小農介紹完成了！請依序完成展區 1 至 4，最後參與倡議留言。」';
         } else if (count === 0) {
             speechEl.textContent = state.hall1Steps.npcDone || state.hall1Steps.padletDone
             ? '「廚餘 101 還差一個步驟。兩步都記錄好，我就幫你蓋章！」'
-            : '「先完成產地到餐桌，再探索其餘展區與飯糰小農介紹，最後開放倡議留言！」';
+            : '「先認識飯糰小農，再依序探索展區 1 至 4，最後開放倡議留言！」';
         } else if (count < 4) {
             speechEl.textContent = `「太棒了！你已經收集到 ${count} 個印章囉，繼續探索其他展區吧！」`;
         } else if (count === 4) {
@@ -5106,8 +5112,8 @@
                 card.classList.add('quiz-card');
             // 狀態徽章
             let statusPill = `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-500">⚪ 未觀看</span>`;
-            if (agricultureLocked(st.id)) {
-                statusPill = '<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-500">先完成產地到餐桌</span>';
+            if (activityLocked(st.id)) {
+                statusPill = '<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-500">' + lockedLabel(st.id) + '</span>';
             } else if (isViewing) {
                 statusPill = `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-morandiBlueDark">${slotStatus(st.id)}</span>`;
             } else if (isCompleted) {
@@ -5119,10 +5125,10 @@
             if (st.isTwoStepHall1) {
                 actionBtnHtml = `<div class="space-y-2">
                             ${hallStepRow('npc', '1. 飯糰小農介紹', '看介紹', '我看完介紹了')}
-                            ${hallStepRow('padlet', '2. 倡議活動（Padlet）', '前往留言', '我已經留言了')}
+                            ${hallStepRow('padlet', '最後一步：倡議活動（Padlet）', '前往留言', '我已經留言了')}
                           </div>`;
-            } else if (agricultureLocked(st.id)) {
-                actionBtnHtml = '<p class="hint-line">先完成展區 3「產地到餐桌」並領章後解鎖。</p>';
+            } else if (activityLocked(st.id)) {
+                actionBtnHtml = '<p class="hint-line">' + lockedLabel(st.id) + '後解鎖。</p>';
             } else {
                 const isQuiz = st.id === 'zone3';
                 actionBtnHtml = `<button type="button" onclick="openActivityGuide('${st.id}')"
@@ -5143,10 +5149,10 @@
                         </div>`
             : st.isTwoStepHall1 && state.hall1Steps.npcDone && state.hall1Steps.padletDone
             ? `<button type="button" class="action" onclick="completeStationStamp('hall1')">填寫回饋並領取印章</button>`
-            : agricultureLocked(st.id)
+            : activityLocked(st.id)
             ? '<p class="hint-line">尚未解鎖</p>'
             : st.isTwoStepHall1
-            ? `<p class="hint-line">${state.hall1Steps.npcDone && !advocacyUnlocked() ? '飯糰小農介紹已完成。請完成產地到餐桌及其餘展區，最後開放倡議留言。' : state.hall1Steps.npcDone ? '其他四個展區已完成，倡議留言已解鎖；完成後即可獲得惜食偵探章。' : state.hall1Steps.padletDone ? '還差飯糰小農介紹，完成後即可獲得惜食偵探章。' : '先完成展區 3 產地到餐桌，再完成其餘展區與飯糰小農介紹，最後參與倡議留言。'}</p>`
+            ? `<p class="hint-line">${state.hall1Steps.npcDone && !advocacyUnlocked() ? '飯糰小農介紹已完成。請依序完成展區 1 至 4，最後開放倡議留言。' : state.hall1Steps.npcDone ? '其他四個展區已完成，倡議留言已解鎖；完成後即可獲得惜食偵探章。' : state.hall1Steps.padletDone ? '還差飯糰小農介紹，完成後即可獲得惜食偵探章。' : '先完成飯糰小農介紹，再依序完成展區 1 至 4，最後參與倡議留言。'}</p>`
             : `<button type="button" class="action" onclick="handleStampClick('${st.id}')">
                            <svg aria-hidden="true" class="inline-block " width="1.15em" height="1.15em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M3 17h18v-2c0-2-2-3-4-3h-2c-2-3 1-5 1-7a4 4 0 0 0-8 0c0 2 3 4 1 7H7c-2 0-4 1-4 3z"/></svg>我已完成，領取印章</button>`;
             if (st.id === 'zone3') {
