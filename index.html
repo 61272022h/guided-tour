@@ -3104,8 +3104,9 @@
             <h2 id="guideTitle" class="panel-title" tabindex="-1"></h2>
             <p id="guideSummary" class="panel-copy"></p>
             <ol id="guideSteps" class="guide-steps"></ol>
-            <p id="guideFooter" class="info-copy">展間會在新分頁開啟，這本護照會留在原分頁。完成後切回護照，按「我已完成，填寫回饋」。</p>
-            <a id="guideLaunch" class="action mt-4" target="_blank" rel="noopener noreferrer"></a>
+            <p id="guideFooter" class="info-copy">預設在目前分頁開啟展間。完成後按展間的「回到護照領章」。也可選擇另開分頁。</p>
+            <a id="guideLaunch" class="action mt-4" target="_self"></a>
+            <a id="guideLaunchTab" class="plain-link mt-4" target="_blank" rel="noopener noreferrer">另開分頁，保留護照畫面 ↗</a>
             <p id="guideError" class="error-label" role="status"></p>
         </div>
     </dialog>
@@ -3493,7 +3494,7 @@
             url.searchParams.set('completed', 'true');
             window.open(url.toString(), '_blank', 'noopener,noreferrer');
             scrollToStation('hall1');
-            showToast('已開啟飯糰小農的收束提示；看完後切回護照完成 Padlet 倡議留言。');
+            showToast('已開啟飯糰小農的收束提示；看完後返回護照完成 Padlet 倡議留言。');
         } catch (_) {
             showToast('飯糰小農的完成提示網址無效，請洽策展人。');
         }
@@ -3552,6 +3553,7 @@
             cleaned.searchParams.delete('station');
             cleaned.searchParams.delete('event');
             cleaned.searchParams.delete('passportRun');
+            if (new URLSearchParams(cleaned.hash.slice(1)).has('passport')) cleaned.hash = '';
             history.replaceState(history.state, '', cleaned.href);
         } catch (e) {
 
@@ -3932,6 +3934,30 @@
         note.classList.toggle('warn', storageMode === 'page' || storageMode === 'none');
     }
 
+    // 僅攜帶目前護照的進度，供瀏覽器封鎖跨分頁儲存時接回。
+    function passportSnapshot() {
+        const snapshot = {
+            runId: state.runId, visitorName: state.visitorName, startedAt: state.startedAt,
+            finishedAt: state.finishedAt, changedAt: state.changedAt, status: state.status,
+            pending: state.pending, hall1Steps: state.hall1Steps, zone3Opened: state.zone3Opened,
+            quizCorrect: state.quizCorrect, completedDate: state.completedDate, links: state.links
+        };
+        const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
+        return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''))
+            .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function readPortablePassport(run) {
+        try {
+            const encoded = new URLSearchParams(location.hash.slice(1)).get('passport');
+            if (!encoded || encoded.length > 8000) return null;
+            const binary = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
+            const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, c => c.charCodeAt(0))));
+            if (data.runId !== run || !validRunId(run) || typeof data.visitorName !== 'string' ||
+                !data.visitorName.trim() || data.visitorName.length > 24 || !data.status) return null;
+            return data;
+        } catch (_) { return null; }
+    }
+
     // 讀回並確認儲存成功。瀏覽器停用本機儲存時，使用同分頁的備援。
     function readSaved() {
         const records = [];
@@ -3946,6 +3972,8 @@
                         (!best || (Number(entry.changedAt) || 0) > (Number(best.changedAt) || 0))) best = entry;
                 } catch (_) {}
             }
+            const portable = readPortablePassport(requestedRun);
+            if (portable && (!best || (Number(portable.changedAt) || 0) > (Number(best.changedAt) || 0))) best = portable;
             if (best) {
                 try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(best)); } catch (_) {}
                 return {entry:best,kind:'session'};
@@ -4139,15 +4167,15 @@
         let summary = station.highlight;
         if (key === 'npc') {
             summary = '認識飯糰小農與惜食任務，這是廚餘 101 的第一個步驟。';
-            steps = ['在新分頁閱讀飯糰小農介紹。', '看完後切回護照，再走訪其他四個展區。', '四區完成後回到入口參與 Padlet 倡議留言，取得廚餘 101 印章。'];
+            steps = ['開啟並閱讀飯糰小農介紹。', '看完後返回護照，再走訪其他四個展區。', '四區完成後回到入口參與 Padlet 倡議留言，取得廚餘 101 印章。'];
         } else if (key === 'padlet') {
             summary = '分享你走訪四個展區後的想法，完成最後的倡議活動。';
             steps = ['先完成飯糰小農介紹與四個展區，Padlet 才會解鎖。', '在 Padlet 留下你對惜食或展覽的想法。', '返回護照，按「我已經留言了」確認後領取惜食偵探章。'];
         } else if (key === 'zone3') {
             summary = '認識食材從產地到餐桌的身分線索，回到護照後完成 3 題小測驗。';
-            steps = ['在新分頁探索展間內容並完成互動，保留護照分頁。', '返回護照後按待領章按鈕，即可開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
+            steps = ['探索展間內容並完成互動，然後返回護照。', '返回護照後按待領章按鈕，即可開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
         } else {
-            steps = ['在新分頁開啟展間互動，保留護照分頁。', '依照畫面提示完成體驗。', '返回護照後按領章按鈕，填寫回饋並送出即可領章。'];
+            steps = ['開啟展間互動，完成後返回護照。', '依照畫面提示完成體驗。', '返回護照後按領章按鈕，填寫回饋並送出即可領章。'];
         }
 
         const dialog = document.getElementById('stationGuideDialog');
@@ -4160,7 +4188,7 @@
         ? '體驗結束後返回護照。廚餘 101 需要完成介紹和 Padlet 留言兩步才能蓋章。'
         : key === 'zone3'
         ? '完成展間體驗後返回護照，答對 3 題即可蓋章。'
-        : '展間會在新分頁開啟，這本護照會留在原分頁。完成後切回護照，按「我已完成，填寫回饋」。';
+        : '預設在目前分頁開啟展間。完成後按展間的「回到護照領章」。也可選擇另開分頁。';
         const list = document.getElementById('guideSteps');
         list.replaceChildren(...steps.map(text => {
             const item = document.createElement('li');
@@ -4171,14 +4199,20 @@
         launch.textContent = key === 'npc' ? '前往飯糰小農介紹 ↗'
         : key === 'padlet' ? '前往 Padlet 留言 ↗'
         : key === 'zone3' ? '開啟三章一 Q 神探團 ↗' : '開始展間體驗 ↗';
-        launch.textContent += '（新分頁）';
+        document.getElementById('guideLaunchTab').hidden = !validUrl(url);
         launch.hidden = !validUrl(url);
         launch.removeAttribute('href');
         if (validUrl(url)) {
             const destination = new URL(url);
             if (validRunId(state.runId))
                 destination.searchParams.set('passportRun', state.runId);
+            if (['zone1','zone2','zone3','zone4'].includes(key) && validRunId(state.runId)) {
+                const fragment = new URLSearchParams();
+                fragment.set('passport', passportSnapshot());
+                destination.hash = fragment.toString();
+            }
             launch.href = destination.href;
+            document.getElementById('guideLaunchTab').href = destination.href;
         }
         else
             document.getElementById('guideError').textContent = '目前尚未設定有效網址，請洽策展人。';
@@ -4474,11 +4508,21 @@
     let exportRows = [];
     byId('feedbackForm').addEventListener('submit', submitFeedback);
     byId('feedbackDialog').addEventListener('cancel', event => { event.preventDefault(); cancelFeedback(); });
-    byId('guideLaunch').addEventListener('click', () => {
+    function launchExhibit(event) {
+        const link = event.currentTarget;
         const key = byId('guideLaunch').dataset.activity;
         byId('stationGuideDialog').close();
         rememberActivity(key);
-    });
+        if (['zone1','zone2','zone3','zone4'].includes(key) && validRunId(state.runId)) {
+            const destination = new URL(link.href);
+            const fragment = new URLSearchParams();
+            fragment.set('passport', passportSnapshot());
+            destination.hash = fragment.toString();
+            link.href = destination.href;
+        }
+    }
+    byId('guideLaunch').addEventListener('click', launchExhibit);
+    byId('guideLaunchTab').addEventListener('click', launchExhibit);
     function hasReader() {
         return Boolean(state.runId && state.visitorName);
     }
@@ -5292,6 +5336,9 @@
         return true;
     }
     window.addEventListener('storage', event => {
+        if (validRunId(state.runId) && event.key === RUN_PREFIX + state.runId) {
+            syncSavedProgress();
+        }
         if (event.key?.startsWith(RETURN_PREFIX + 'request_') && event.newValue) {
             try { receiveExhibitReturn(JSON.parse(event.newValue)); } catch (_) {}
         }
