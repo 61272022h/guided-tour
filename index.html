@@ -3104,8 +3104,8 @@
             <h2 id="guideTitle" class="panel-title" tabindex="-1"></h2>
             <p id="guideSummary" class="panel-copy"></p>
             <ol id="guideSteps" class="guide-steps"></ol>
-            <p id="guideFooter" class="info-copy">遊戲會在新分頁開啟。體驗結束後切回護照，填寫回饋即可領章。</p>
-            <a id="guideLaunch" class="action mt-4" target="_blank" rel="noopener noreferrer"></a>
+            <p id="guideFooter" class="info-copy">展間會在目前分頁開啟。完成後按展間的「回到護照領章」；若沒有該按鈕，請用瀏覽器上一頁返回。</p>
+            <a id="guideLaunch" class="action mt-4" target="_self"></a>
             <p id="guideError" class="error-label" role="status"></p>
         </div>
     </dialog>
@@ -3750,6 +3750,10 @@
             showToast('完成第 3 區網站並回到護照後，會自動開啟小測驗。');
             return;
         }
+        if (!practice && state.quizCorrect === QUESTIONS.length) {
+            completeStationStamp('zone3');
+            return;
+        }
         if (!practice && !state.zone3Opened) {
             showToast('請先開啟第 3 區的「三章一 Q 神探團」，再回來答題。');
             return;
@@ -3934,13 +3938,18 @@
         // 展間的新分頁返回時，接回指定護照的進度。
         const requestedRun = new URLSearchParams(location.search).get('passportRun');
         if (validRunId(requestedRun)) {
-            try {
-                const entry = JSON.parse(localStorage.getItem(RUN_PREFIX + requestedRun));
-                if (entry?.runId === requestedRun && entry.status) {
-                    try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(entry)); } catch (_) {}
-                    return {entry,kind:'session'};
-                }
-            } catch (_) {}
+            let best = null;
+            for (const [storageName, key] of [['localStorage', RUN_PREFIX + requestedRun], ['sessionStorage', STORAGE_KEY]]) {
+                try {
+                    const entry = JSON.parse(window[storageName].getItem(key));
+                    if (entry?.runId === requestedRun && entry.status &&
+                        (!best || (Number(entry.changedAt) || 0) > (Number(best.changedAt) || 0))) best = entry;
+                } catch (_) {}
+            }
+            if (best) {
+                try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(best)); } catch (_) {}
+                return {entry:best,kind:'session'};
+            }
         }
         for (const key of ['sessionStorage']) {
             try {
@@ -4109,7 +4118,7 @@
         stampMessage = '';
         justStamped = '';
         saveState();
-        // 先讓原生連結開啟另一個分頁，不依賴瀏覽器的焦點事件或停留秒數。
+        // 同分頁導航保留此分頁的護照與待領章狀態。
         renderShelf();
         setTimeout(renderAll, 0);
     }
@@ -4131,15 +4140,15 @@
         let summary = station.highlight;
         if (key === 'npc') {
             summary = '認識飯糰小農與惜食任務，這是廚餘 101 的第一個步驟。';
-            steps = ['在新分頁閱讀飯糰小農介紹。', '看完後切回護照，再走訪其他四個展區。', '四區完成後回到入口參與 Padlet 倡議留言，取得廚餘 101 印章。'];
+            steps = ['在目前分頁閱讀飯糰小農介紹。', '看完後切回護照，再走訪其他四個展區。', '四區完成後回到入口參與 Padlet 倡議留言，取得廚餘 101 印章。'];
         } else if (key === 'padlet') {
             summary = '分享你走訪四個展區後的想法，完成最後的倡議活動。';
-            steps = ['先完成飯糰小農介紹與四個展區，Padlet 才會解鎖。', '在 Padlet 留下你對惜食或展覽的想法。', '切回護照，按「我已經留言了」確認後領取惜食偵探章。'];
+            steps = ['先完成飯糰小農介紹與四個展區，Padlet 才會解鎖。', '在 Padlet 留下你對惜食或展覽的想法。', '返回護照，按「我已經留言了」確認後領取惜食偵探章。'];
         } else if (key === 'zone3') {
             summary = '認識食材從產地到餐桌的身分線索，回到護照後完成 3 題小測驗。';
-            steps = ['在新分頁探索展間內容並完成互動。', '切回護照後會開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
+            steps = ['在目前分頁探索展間內容並完成互動。', '返回護照後按待領章按鈕，即可開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
         } else {
-            steps = ['在新分頁開啟展間互動。', '依照畫面提示完成體驗。', '切回護照後填寫回饋，送出即可領章。'];
+            steps = ['在目前分頁開啟展間互動。', '依照畫面提示完成體驗。', '返回護照後按領章按鈕，填寫回饋並送出即可領章。'];
         }
 
         const dialog = document.getElementById('stationGuideDialog');
@@ -4149,10 +4158,10 @@
         document.getElementById('guideSummary').textContent = summary;
         document.getElementById('guideError').textContent = '';
         document.getElementById('guideFooter').textContent = stationId === 'hall1'
-        ? '體驗結束後切回護照。廚餘 101 需要完成介紹和 Padlet 留言兩步才能蓋章。'
+        ? '體驗結束後返回護照。廚餘 101 需要完成介紹和 Padlet 留言兩步才能蓋章。'
         : key === 'zone3'
-        ? '遊戲會在新分頁開啟。回到護照答對 3 題後會蓋章。'
-        : '遊戲會在新分頁開啟。體驗結束後切回護照，填寫回饋即可領章。';
+        ? '完成展間體驗後返回護照，答對 3 題即可蓋章。'
+        : '展間會在目前分頁開啟。完成後按展間的「回到護照領章」；若沒有該按鈕，請用瀏覽器上一頁返回。';
         const list = document.getElementById('guideSteps');
         list.replaceChildren(...steps.map(text => {
             const item = document.createElement('li');
@@ -4167,7 +4176,7 @@
         launch.removeAttribute('href');
         if (validUrl(url)) {
             const destination = new URL(url);
-            if (key === 'zone1' && validRunId(state.runId))
+            if (validRunId(state.runId))
                 destination.searchParams.set('passportRun', state.runId);
             launch.href = destination.href;
         }
@@ -4213,6 +4222,7 @@
         state.status.hall1 = 'viewing';
         state.hall1Steps[key === 'npc' ? 'npcDone' : 'padletDone'] = true;
         if (state.hall1Steps.npcDone && state.hall1Steps.padletDone) {
+            saveState();
             completeStationStamp('hall1');
             return;
         }
@@ -4225,6 +4235,15 @@
         showToast(stampMessage);
     }
 
+    function confirmHallFromButton(key) {
+        if (!state.pending.includes(key)) {
+            showToast('請先開啟這個展間步驟，再返回護照確認。');
+            return;
+        }
+        returnedActivities.add(key);
+        confirmHallStep(key);
+    }
+
     function hallStepRow(key, title, linkText, confirmText) {
         const marked = stepDone(key);
         const configured = state.links[key + 'Url'];
@@ -4234,7 +4253,7 @@
                 <p>${title}</p>
                 <div>
                   ${canOpen && !locked ? `<button class="plain-link" type="button" onclick="openActivityGuide('${key}')">${linkText} ↗</button>` : ''}
-                  ${marked ? '<span class="step-tag">✓ 已記錄</span>' : locked ? `<span class="step-tag step-locked">${!state.hall1Steps.npcDone ? '先看介紹並完成其他四區' : '完成其他四區後解鎖'}</span>` : `<button class="step-check" type="button" onclick="confirmHallStep('${key}')">${confirmText}</button>`}
+                  ${marked ? '<span class="step-tag">✓ 已記錄</span>' : locked ? `<span class="step-tag step-locked">${!state.hall1Steps.npcDone ? '先看介紹並完成其他四區' : '完成其他四區後解鎖'}</span>` : `<button class="step-check" type="button" onclick="confirmHallFromButton('${key}')">${confirmText}</button>`}
                 </div>
               </div>`;
     }
@@ -4270,7 +4289,7 @@
         const msg = document.getElementById('stampNotice');
         msg.textContent = stampMessage || (getCompletedCount() === 5
         ? '這本護照已集滿 5 枚章，可領取證書或換下一位。'
-        : '點格子查看各區任務。展間體驗結束後切回護照領章。');
+        : '點格子查看各區任務。展間體驗結束後返回護照領章。');
         msg.classList.toggle('earned', !!justStamped);
         justStamped = '';
         const key = state.pending[state.pending.length - 1];
@@ -4538,8 +4557,10 @@
             archiveCurrent();
             blankRun();
         }
-        state.runId = uniqueRun();
-        state.startedAt = Date.now();
+        if (!continuing || !validRunId(state.runId)) {
+            state.runId = uniqueRun();
+            state.startedAt = Date.now();
+        }
         state.visitorName = name;
         saveState();
         renderAll();
@@ -5045,6 +5066,8 @@
                             <span class="text-[10px] font-bold">已認證 ✓</span>
                           </div>
                         </div>`
+            : st.isTwoStepHall1 && state.hall1Steps.npcDone && state.hall1Steps.padletDone
+            ? `<button type="button" class="action" onclick="completeStationStamp('hall1')">填寫回饋並領取印章</button>`
             : st.isTwoStepHall1
             ? `<p class="hint-line">${state.hall1Steps.npcDone && !advocacyUnlocked() ? '飯糰小農介紹已完成。先探索其他四個展區，完成後回到入口參與倡議留言。' : state.hall1Steps.npcDone ? '其他四個展區已完成，倡議留言已解鎖；完成後即可獲得惜食偵探章。' : state.hall1Steps.padletDone ? '還差飯糰小農介紹，完成後即可獲得惜食偵探章。' : '先看飯糰小農介紹，再走訪其他四區；全部完成後回到入口參與倡議留言。'}</p>`
             : `<button type="button" class="action" onclick="handleStampClick('${st.id}')">
@@ -5253,33 +5276,25 @@
             activityLeftPassport = true;
     });
     function handlePassportReturn() {
-        if (document.hidden)
-            return;
+        if (document.hidden || !hasReader()) return;
         syncSavedProgress();
-        if (!activityLeftPassport || !activityAwaitingReturn)
-            return;
-        const key = activityAwaitingReturn;
+        // 單純切換視窗不會觸發領章或跳出回饋。
+    }
+    function handlePassportPageShow(event) {
+        handlePassportReturn();
+        const navigation = performance.getEntriesByType('navigation')[0];
+        if (!event.persisted && navigation?.type !== 'back_forward') return;
+        if (!hasReader()) return;
+        const key = state.pending[state.pending.length - 1];
+        if (!key || stepDone(key)) return;
         activityAwaitingReturn = '';
         activityLeftPassport = false;
-        if (!state.pending.includes(key) || stepDone(key))
-            return;
-        returnedActivities.add(key);
-        if (key === 'zone3') {
-            openQuiz();
-            return;
-        }
-        if (key === 'padlet') {
-            showToast('若已完成 Padlet 留言，請按「我已經留言了」確認並領取印章。');
-            return;
-        }
-        if (key === 'npc') {
-            confirmHallStep(key);
-            return;
-        }
-        completeStationStamp(key);
+        // 返回上一頁可能只是暫停體驗，先讓訪客確認完成。
+        showToast('已回到原本的護照。完成展間後，請按上方待領章按鈕。');
+        renderAll();
     }
     window.addEventListener('focus', handlePassportReturn);
-    window.addEventListener('pageshow', handlePassportReturn);
+    window.addEventListener('pageshow', handlePassportPageShow);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
             if (activityAwaitingReturn)
