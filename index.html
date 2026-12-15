@@ -1305,7 +1305,16 @@
         }
 
         // 啟動初始化
-        window.addEventListener('DOMContentLoaded', initData);
+        window.addEventListener('DOMContentLoaded', () => {
+            const run = new URLSearchParams(location.search).get('passportRun');
+            if (run && /^[a-f0-9]{32}$/.test(run)) {
+                const back = new URL(document.getElementById('passport-return-link').href);
+                back.searchParams.set('passportRun', run);
+                document.getElementById('passport-return-link').href = back.href;
+                document.getElementById('passport-return').classList.remove('hidden');
+            }
+            initData();
+        });
     </script>
 </body>
 </html>
