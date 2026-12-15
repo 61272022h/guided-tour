@@ -3104,10 +3104,75 @@
             <h2 id="guideTitle" class="panel-title" tabindex="-1"></h2>
             <p id="guideSummary" class="panel-copy"></p>
             <ol id="guideSteps" class="guide-steps"></ol>
-            <p id="guideFooter" class="info-copy">遊戲會在新分頁開啟。體驗結束後切回護照，確認領章即可。</p>
+            <p id="guideFooter" class="info-copy">遊戲會在新分頁開啟。體驗結束後切回護照，填寫回饋即可領章。</p>
             <a id="guideLaunch" class="action mt-4" target="_blank" rel="noopener noreferrer"></a>
             <p id="guideError" class="error-label" role="status"></p>
         </div>
+    </dialog>
+
+    <dialog id="feedbackDialog" class="passport-panel" aria-labelledby="feedbackTitle">
+        <div class="panel-hd">
+            <span>展間體驗回饋</span>
+            <button type="button" class="panel-close" aria-label="返回護照" onclick="cancelFeedback()">×</button>
+        </div>
+        <form id="feedbackForm" class="panel-main">
+            <h2 id="feedbackTitle" class="panel-title">謝謝你完成展間體驗！</h2>
+            <p id="feedbackIntro" class="panel-copy">花一點時間告訴我們你的感受，幫助我們改進展覽。</p>
+            <fieldset class="feedback-field" style="border:0;padding:0;margin-left:0;margin-right:0">
+                <legend>
+                    你覺得這個展間如何？
+                    <span class="text-stone-500">（必填）</span>
+                </legend>
+                <div class="rating-options">
+                    <label class="rating-option">
+                        <input type="radio" name="feedbackRating" value="5" required>
+                        <b>5</b>
+                        <span>很喜歡</span>
+                    </label>
+                    <label class="rating-option">
+                        <input type="radio" name="feedbackRating" value="4">
+                        <b>4</b>
+                        <span>喜歡</span>
+                    </label>
+                    <label class="rating-option">
+                        <input type="radio" name="feedbackRating" value="3">
+                        <b>3</b>
+                        <span>普通</span>
+                    </label>
+                    <label class="rating-option">
+                        <input type="radio" name="feedbackRating" value="2">
+                        <b>2</b>
+                        <span>不太喜歡</span>
+                    </label>
+                    <label class="rating-option">
+                        <input type="radio" name="feedbackRating" value="1">
+                        <b>1</b>
+                        <span>不喜歡</span>
+                    </label>
+                </div>
+            </fieldset>
+            <label class="feedback-field" for="feedbackLearning">
+                玩完後，你對這個主題有更了解嗎？
+                        
+                <select id="feedbackLearning" required>
+                    <option value="" selected disabled>請選擇</option>
+                    <option value="更了解了">更了解了</option>
+                    <option value="知道一點">知道一點</option>
+                    <option value="還是不太了解">還是不太了解</option>
+                </select>
+            </label>
+            <label class="feedback-field" for="feedbackComment">
+                還有什麼想告訴策展團隊？（選填）
+                        
+                <textarea id="feedbackComment" rows="3" maxlength="500" placeholder="可以寫下最喜歡的部分或想改進的地方"></textarea>
+            </label>
+            <p class="feedback-local-note">送出回饋後即可領取印章。</p>
+            <p id="feedbackError" class="error-label" role="alert"></p>
+            <div class="feedback-actions">
+                <button type="submit" class="action">送出回饋</button>
+                <button type="button" class="plain-link" onclick="cancelFeedback()">稍後再填</button>
+            </div>
+        </form>
     </dialog>
 
     <dialog id="siteQrDialog" class="passport-panel" aria-labelledby="siteQrTitle">
@@ -3486,6 +3551,7 @@
             cleaned.searchParams.delete('complete');
             cleaned.searchParams.delete('station');
             cleaned.searchParams.delete('event');
+            cleaned.searchParams.delete('passportRun');
             history.replaceState(history.state, '', cleaned.href);
         } catch (e) {
 
@@ -3560,6 +3626,8 @@
     // 3. 狀態管理 (localStorage 自動儲存)
     // ==========================================
     const STORAGE_KEY = 'lunch_simple_stamp_rally_v2';
+    const RUN_PREFIX = 'lunch_passport_run_v1_';
+    const validRunId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
     const FEEDBACK_STORAGE_KEY = 'lunch_exhibit_feedback_v1';
     const finishDialog = document.getElementById('finishDialog');
     const completionNotice = document.getElementById('completionNotice');
@@ -3754,7 +3822,7 @@
         }
         if (!practice)
             completeStationStamp('zone3');
-        if (finishDialog.open)
+        if (finishDialog.open || document.getElementById('feedbackDialog').open)
             return;
         quizPage(`
                 <div class="text-center">
@@ -3796,6 +3864,8 @@
 
     const activities = ['npc', 'padlet', 'zone1', 'zone2', 'zone3', 'zone4'];
     let feedbackRecords = readFeedbackRecords();
+    let feedbackStation = "";
+    let feedbackSubmitting = false;
     const stationFor = key => key === 'npc' || key === 'padlet' ? 'hall1' : key;
     const isStamped = id => state.status[id] === 'completed';
     const otherExhibitsComplete = () => ['zone1', 'zone2', 'zone3', 'zone4'].every(isStamped);
@@ -3861,6 +3931,17 @@
     // 讀回並確認儲存成功。瀏覽器停用本機儲存時，使用同分頁的備援。
     function readSaved() {
         const records = [];
+        // 展間的新分頁返回時，接回指定護照的進度。
+        const requestedRun = new URLSearchParams(location.search).get('passportRun');
+        if (validRunId(requestedRun)) {
+            try {
+                const entry = JSON.parse(localStorage.getItem(RUN_PREFIX + requestedRun));
+                if (entry?.runId === requestedRun && entry.status) {
+                    try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(entry)); } catch (_) {}
+                    return {entry,kind:'session'};
+                }
+            } catch (_) {}
+        }
         for (const key of ['sessionStorage']) {
             try {
                 const entry = JSON.parse(window[key].getItem(STORAGE_KEY));
@@ -3952,6 +4033,10 @@
         state.changedAt = Math.max(Date.now(), appliedVersion + 1);
         appliedVersion = state.changedAt;
         const text = JSON.stringify(state);
+        // 同一位訪客在不同分頁之間共用自己的護照快照。
+        if (validRunId(state.runId)) {
+            try { localStorage.setItem(RUN_PREFIX + state.runId, text); } catch (_) {}
+        }
         storageMode = 'none';
         for (const key of ['sessionStorage']) {
             try {
@@ -4054,7 +4139,7 @@
             summary = '認識食材從產地到餐桌的身分線索，回到護照後完成 3 題小測驗。';
             steps = ['在新分頁探索展間內容並完成互動。', '切回護照後會開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
         } else {
-            steps = ['在新分頁開啟展間互動。', '依照畫面提示完成體驗。', '切回護照後確認完成並領章。'];
+            steps = ['在新分頁開啟展間互動。', '依照畫面提示完成體驗。', '切回護照後填寫回饋，送出即可領章。'];
         }
 
         const dialog = document.getElementById('stationGuideDialog');
@@ -4067,7 +4152,7 @@
         ? '體驗結束後切回護照。廚餘 101 需要完成介紹和 Padlet 留言兩步才能蓋章。'
         : key === 'zone3'
         ? '遊戲會在新分頁開啟。回到護照答對 3 題後會蓋章。'
-        : '遊戲會在新分頁開啟。體驗結束後切回護照，確認領章即可。';
+        : '遊戲會在新分頁開啟。體驗結束後切回護照，填寫回饋即可領章。';
         const list = document.getElementById('guideSteps');
         list.replaceChildren(...steps.map(text => {
             const item = document.createElement('li');
@@ -4080,8 +4165,12 @@
         : key === 'zone3' ? '開啟三章一 Q 神探團 ↗' : '開始展間體驗 ↗';
         launch.hidden = !validUrl(url);
         launch.removeAttribute('href');
-        if (validUrl(url))
-            launch.href = url;
+        if (validUrl(url)) {
+            const destination = new URL(url);
+            if (key === 'zone1' && validRunId(state.runId))
+                destination.searchParams.set('passportRun', state.runId);
+            launch.href = destination.href;
+        }
         else
             document.getElementById('guideError').textContent = '目前尚未設定有效網址，請洽策展人。';
         dialog.showModal();
@@ -4203,7 +4292,61 @@
     }
 
     // 內部統一蓋章函式
-    function completeStationStamp(id) {
+    function openFeedback(id) {
+        const station = STATIONS.find(item => item.id === id);
+        if (!station || isStamped(id) || feedbackSubmitting) return;
+        const dialog = document.getElementById('feedbackDialog');
+        if (dialog.open) return;
+        if (quizDialog.open) quizDialog.close();
+        feedbackStation = id;
+        document.getElementById('feedbackForm').reset();
+        document.getElementById('feedbackError').textContent = '';
+        document.getElementById('feedbackTitle').textContent = '展間回饋｜' + station.title;
+        document.getElementById('feedbackIntro').textContent = '分享你的體驗，送出後就能領取印章。';
+        dialog.showModal();
+    }
+
+    function cancelFeedback() {
+        document.getElementById('feedbackDialog').close();
+        feedbackStation = '';
+        showToast('回饋尚未送出，可回到護照繼續填寫。');
+    }
+
+    function submitFeedback(event) {
+        event.preventDefault();
+        if (!feedbackStation || feedbackSubmitting) return;
+        const id = feedbackStation;
+        const station = STATIONS.find(item => item.id === id);
+        const rating = document.querySelector('input[name="feedbackRating"]:checked')?.value;
+        const learning = document.getElementById('feedbackLearning').value;
+        const error = document.getElementById('feedbackError');
+        if (!station || !rating || !learning) {
+            error.textContent = '請完成評分與收穫題。';
+            return;
+        }
+        const record = {id:uniqueRun(), stationId:id, station:station.title, rating:Number(rating), learning,
+            comment:document.getElementById('feedbackComment').value.trim(), submittedAt:Date.now()};
+        if (window.ExhibitCloud?.configured) {
+            if (!ExhibitCloud.append('feedback', record.id, record)) {
+                error.textContent = '無法暫存回饋，請告訴現場人員。';
+                return;
+            }
+        } else {
+            feedbackRecords.push(record);
+            if (!persistFeedbackRecords()) {
+                feedbackRecords.pop();
+                error.textContent = '無法儲存回饋，請稍後再試。';
+                return;
+            }
+        }
+        feedbackSubmitting = true;
+        document.getElementById('feedbackDialog').close();
+        feedbackStation = '';
+        completeStationStamp(id, true);
+        feedbackSubmitting = false;
+    }
+
+    function completeStationStamp(id, feedbackDone=false) {
         if (!hasReader())
             return;
         if (!STATIONS.some(st => st.id === id) || isStamped(id))
@@ -4224,6 +4367,7 @@
             return;
         }
 
+        if (!feedbackDone) { openFeedback(id); return; }
         state.status[id] = 'completed';
         const count = getCompletedCount();
 
@@ -4309,6 +4453,8 @@
     let returnToFinish = false;
     let lastScreenId = '';
     let exportRows = [];
+    byId('feedbackForm').addEventListener('submit', submitFeedback);
+    byId('feedbackDialog').addEventListener('cancel', event => { event.preventDefault(); cancelFeedback(); });
     byId('guideLaunch').addEventListener('click', () => {
         const key = byId('guideLaunch').dataset.activity;
         byId('stationGuideDialog').close();
@@ -5130,7 +5276,7 @@
             confirmHallStep(key);
             return;
         }
-        showToast('若已完成展間體驗，請在護照按「我已完成體驗，領取印章」。');
+        completeStationStamp(key);
     }
     window.addEventListener('focus', handlePassportReturn);
     window.addEventListener('pageshow', handlePassportReturn);
