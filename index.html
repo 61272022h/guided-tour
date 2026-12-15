@@ -4167,15 +4167,15 @@
         let summary = station.highlight;
         if (key === 'npc') {
             summary = '認識飯糰小農與惜食任務，這是廚餘 101 的第一個步驟。';
-            steps = ['開啟並閱讀飯糰小農介紹。', '看完後返回護照，再走訪其他四個展區。', '四區完成後回到入口參與 Padlet 倡議留言，取得廚餘 101 印章。'];
+            steps = ['飯糰小農介紹會在新分頁開啟。', '看完後切回原本護照，按「我看完介紹了」。', '走訪其他四區後，回入口參與 Padlet 留言。'];
         } else if (key === 'padlet') {
             summary = '分享你走訪四個展區後的想法，完成最後的倡議活動。';
-            steps = ['先完成飯糰小農介紹與四個展區，Padlet 才會解鎖。', '在 Padlet 留下你對惜食或展覽的想法。', '返回護照，按「我已經留言了」確認後領取惜食偵探章。'];
+            steps = ['Padlet 會在新分頁開啟，原護照保留進度。', '在 Padlet 留下你對惜食或展覽的想法。', '切回原護照，按「我已經留言了」，填寫回饋後領章。'];
         } else if (key === 'zone3') {
             summary = '認識食材從產地到餐桌的身分線索，回到護照後完成 3 題小測驗。';
             steps = ['探索展間內容並完成互動，然後返回護照。', '返回護照後按待領章按鈕，即可開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
         } else {
-            steps = ['開啟展間互動，完成後返回護照。', '依照畫面提示完成體驗。', '返回護照後按領章按鈕，填寫回饋並送出即可領章。'];
+            steps = ['點開展間，外站會在新分頁開啟。', '依照展間畫面完成體驗。', '切回原護照，按「我已完成，填寫回饋」並送出即可領章。'];
         }
 
         const dialog = document.getElementById('stationGuideDialog');
@@ -4185,7 +4185,7 @@
         document.getElementById('guideSummary').textContent = summary;
         document.getElementById('guideError').textContent = '';
         document.getElementById('guideFooter').textContent = stationId === 'hall1'
-        ? '體驗結束後返回護照。廚餘 101 需要完成介紹和 Padlet 留言兩步才能蓋章。'
+        ? '外站會在新分頁開啟。完成後切回原本護照，按步驟旁的確認按鈕。介紹及 Padlet 留言完成後填寫回饋領章。'
         : key === 'zone3'
         ? '完成展間體驗後返回護照，答對 3 題即可蓋章。'
         : '預設在目前分頁開啟展間。完成後按展間的「回到護照領章」。也可選擇另開分頁。';
@@ -4196,24 +4196,28 @@
             return item;
         }));
         launch.dataset.activity = key;
-        launch.textContent = key === 'npc' ? '前往飯糰小農介紹 ↗'
-        : key === 'padlet' ? '前往 Padlet 留言 ↗'
+        launch.textContent = key === 'npc' ? '前往飯糰小農介紹（新分頁） ↗'
+        : key === 'padlet' ? '前往 Padlet 留言（新分頁） ↗'
         : key === 'zone3' ? '開啟三章一 Q 神探團 ↗' : '開始展間體驗 ↗';
-        document.getElementById('guideLaunchTab').hidden = !validUrl(url);
+        // 入口外站另開分頁，其餘展間維持原本的返回方式。
+        const externalHallStep = key === 'npc' || key === 'padlet';
+        launch.target = externalHallStep ? '_blank' : '_self';
+        launch.rel = externalHallStep ? 'noopener noreferrer' : '';
+        document.getElementById('guideLaunchTab').hidden = externalHallStep || !validUrl(url);
         launch.hidden = !validUrl(url);
         launch.removeAttribute('href');
         if (validUrl(url)) {
             const destination = new URL(url);
-            if (validRunId(state.runId))
+            if (!externalHallStep && validRunId(state.runId))
                 destination.searchParams.set('passportRun', state.runId);
-            if (['zone1','zone2','zone3','zone4'].includes(key) && validRunId(state.runId)) {
+            if (!externalHallStep && ['zone1','zone2','zone3','zone4'].includes(key) && validRunId(state.runId)) {
                 const fragment = new URLSearchParams();
                 fragment.set('passport', passportSnapshot());
                 destination.hash = fragment.toString();
             }
             launch.href = destination.href;
             document.getElementById('guideLaunchTab').href = destination.href;
-        }
+            }
         else
             document.getElementById('guideError').textContent = '目前尚未設定有效網址，請洽策展人。';
         dialog.showModal();
@@ -4271,7 +4275,7 @@
 
     function confirmHallFromButton(key) {
         if (!state.pending.includes(key)) {
-            showToast('請先開啟這個展間步驟，再返回護照確認。');
+            showToast('請先從這張護照開啟這個步驟，再回來確認。');
             return;
         }
         returnedActivities.add(key);
