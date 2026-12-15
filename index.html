@@ -3475,7 +3475,7 @@
     function goToCurrentTask() {
         const next = visitOrder.find(key => !stepDone(key));
         if (!next) { scrollToStation('hall1'); return; }
-        scrollToStation(stationFor(next));
+        scrollToStation(next === 'npc' ? 'npc' : stationFor(next));
         openActivityGuide(next);
     }
 
@@ -3500,6 +3500,7 @@
     }
 
     function scrollToStation(stationId) {
+        if (stationId === 'hall1' && !state.hall1Steps.npcDone) stationId = 'npc';
         const target = document.getElementById(`station-card-${stationId}`);
         if (target) {
             target.scrollIntoView({
@@ -5098,22 +5099,29 @@
         const container = document.getElementById('cardsContainer');
         container.innerHTML = '';
 
-        STATIONS.forEach((st, idx) => {
-            const current = state.status[st.id];
+        // 六張導覽卡對應五枚印章，廚餘 101 的介紹與倡議分開顯示。
+        const introCard = {id:'npc', tag:'起點 · 第 1 步', title:'展廳一：飯糰小農介紹',
+            highlight:'認識飯糰小農與惜食任務。看完確認後，依序前往展區 1 至 4。', isIntro:true};
+        const finalCard = {...STATIONS[0], tag:'終點 · 倡議活動', title:'廚餘 101：Padlet 倡議',
+            highlight:'完成展區 1 至 4 後，回到這裡分享惜食想法，填寫回饋並領取惜食偵探章。'};
+        const displayStations = [introCard, ...STATIONS.slice(1), finalCard];
+        displayStations.forEach((st, idx) => {
+            const current = st.isIntro ? (state.hall1Steps.npcDone ? 'completed' : 'unvisited') : state.status[st.id];
             const isCompleted = current === 'completed';
             const isViewing = current === 'viewing';
 
             const card = document.createElement('article');
             card.id = `station-card-${st.id}`;
             card.className = `bg-creamCard rounded-3xl p-5 border-2 shadow-sm transition-all flex flex-col justify-between ${isCompleted ? 'border-grassGreen bg-gradient-to-b from-white to-emerald-50/30' : isViewing ? 'border-morandiBlue' : 'border-creamBorder'
-            } ${idx === 0 ? 'md:col-span-2' : ''}`;
+            } ${st.isTwoStepHall1 ? 'md:col-span-2' : ''}`;
 
             if (st.id === 'zone3')
                 card.classList.add('quiz-card');
             // 狀態徽章
             let statusPill = `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-500">⚪ 未觀看</span>`;
-            if (activityLocked(st.id)) {
-                statusPill = '<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-500">' + lockedLabel(st.id) + '</span>';
+            const activityKey = st.isIntro ? 'npc' : st.isTwoStepHall1 ? 'padlet' : st.id;
+            if (activityLocked(activityKey)) {
+                statusPill = '<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-stone-100 text-stone-500">' + lockedLabel(activityKey) + '</span>';
             } else if (isViewing) {
                 statusPill = `<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-morandiBlueDark">${slotStatus(st.id)}</span>`;
             } else if (isCompleted) {
@@ -5122,11 +5130,10 @@
 
             // 展廳一：廚餘 101 雙步驟任務區塊 + 一般展區互動按鈕
             let actionBtnHtml = '';
-            if (st.isTwoStepHall1) {
-                actionBtnHtml = `<div class="space-y-2">
-                            ${hallStepRow('npc', '1. 飯糰小農介紹', '看介紹', '我看完介紹了')}
-                            ${hallStepRow('padlet', '最後一步：倡議活動（Padlet）', '前往留言', '我已經留言了')}
-                          </div>`;
+            if (st.isIntro) {
+                actionBtnHtml = hallStepRow('npc', '飯糰小農介紹', '看介紹', '我看完介紹了');
+            } else if (st.isTwoStepHall1) {
+                actionBtnHtml = hallStepRow('padlet', 'Padlet 留言', '前往留言', '我已經留言了');
             } else if (activityLocked(st.id)) {
                 actionBtnHtml = '<p class="hint-line">' + lockedLabel(st.id) + '後解鎖。</p>';
             } else {
@@ -5139,7 +5146,8 @@
             }
 
             // 底部蓋章按鈕 或 圓形數位印章
-            let stampAreaHtml = isCompleted
+            let stampAreaHtml = st.isIntro ? (isCompleted ? '<p class="hint-line">✓ 介紹已完成，請前往展區 1。</p>' : '')
+            : isCompleted
             ? `<div class="py-2 flex items-center justify-center">
                           <div class="round-stamp animate-stamp w-24 h-24 rounded-full bg-red-50/80 text-stampRed flex flex-col items-center justify-center text-center select-none">
                             <span class="text-[10px] font-extrabold tracking-widest">飯糰小農</span>
@@ -5149,13 +5157,13 @@
                         </div>`
             : st.isTwoStepHall1 && state.hall1Steps.npcDone && state.hall1Steps.padletDone
             ? `<button type="button" class="action" onclick="completeStationStamp('hall1')">填寫回饋並領取印章</button>`
-            : activityLocked(st.id)
+            : activityLocked(activityKey)
             ? '<p class="hint-line">尚未解鎖</p>'
             : st.isTwoStepHall1
             ? `<p class="hint-line">${state.hall1Steps.npcDone && !advocacyUnlocked() ? '飯糰小農介紹已完成。請依序完成展區 1 至 4，最後開放倡議留言。' : state.hall1Steps.npcDone ? '其他四個展區已完成，倡議留言已解鎖；完成後即可獲得惜食偵探章。' : state.hall1Steps.padletDone ? '還差飯糰小農介紹，完成後即可獲得惜食偵探章。' : '先完成飯糰小農介紹，再依序完成展區 1 至 4，最後參與倡議留言。'}</p>`
             : `<button type="button" class="action" onclick="handleStampClick('${st.id}')">
                            <svg aria-hidden="true" class="inline-block " width="1.15em" height="1.15em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M3 17h18v-2c0-2-2-3-4-3h-2c-2-3 1-5 1-7a4 4 0 0 0-8 0c0 2 3 4 1 7H7c-2 0-4 1-4 3z"/></svg>我已完成，領取印章</button>`;
-            if (st.id === 'zone3') {
+            if (st.id === 'zone3' && !activityLocked(st.id)) {
                 const label = isCompleted ? '再練習一次' : !state.zone3Opened ? '先開啟展區，再回來答題'
                 : state.quizCorrect ? '繼續小測驗（已答對 ' + state.quizCorrect + ' / 3）' : '我看完了，開始小測驗';
                 stampAreaHtml = (isCompleted ? stampAreaHtml : '') +
