@@ -3486,7 +3486,6 @@
             cleaned.searchParams.delete('complete');
             cleaned.searchParams.delete('station');
             cleaned.searchParams.delete('event');
-            cleaned.searchParams.delete('passportRun');
             history.replaceState(history.state, '', cleaned.href);
         } catch (e) {
 
@@ -3561,8 +3560,6 @@
     // 3. 狀態管理 (localStorage 自動儲存)
     // ==========================================
     const STORAGE_KEY = 'lunch_simple_stamp_rally_v2';
-    const RUN_PREFIX = 'lunch_passport_run_v1_';
-    const validRunId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
     const FEEDBACK_STORAGE_KEY = 'lunch_exhibit_feedback_v1';
     const finishDialog = document.getElementById('finishDialog');
     const completionNotice = document.getElementById('completionNotice');
@@ -3864,17 +3861,6 @@
     // 讀回並確認儲存成功。瀏覽器停用本機儲存時，使用同分頁的備援。
     function readSaved() {
         const records = [];
-        // 展間的新分頁返回時，接回指定護照的進度。
-        const requestedRun = new URLSearchParams(location.search).get('passportRun');
-        if (validRunId(requestedRun)) {
-            try {
-                const entry = JSON.parse(localStorage.getItem(RUN_PREFIX + requestedRun));
-                if (entry?.runId === requestedRun && entry.status) {
-                    try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(entry)); } catch (_) {}
-                    return {entry,kind:'session'};
-                }
-            } catch (_) {}
-        }
         for (const key of ['sessionStorage']) {
             try {
                 const entry = JSON.parse(window[key].getItem(STORAGE_KEY));
@@ -3966,10 +3952,6 @@
         state.changedAt = Math.max(Date.now(), appliedVersion + 1);
         appliedVersion = state.changedAt;
         const text = JSON.stringify(state);
-        // 同一位訪客在不同分頁之間共用自己的護照快照。
-        if (validRunId(state.runId)) {
-            try { localStorage.setItem(RUN_PREFIX + state.runId, text); } catch (_) {}
-        }
         storageMode = 'none';
         for (const key of ['sessionStorage']) {
             try {
@@ -4098,12 +4080,8 @@
         : key === 'zone3' ? '開啟三章一 Q 神探團 ↗' : '開始展間體驗 ↗';
         launch.hidden = !validUrl(url);
         launch.removeAttribute('href');
-        if (validUrl(url)) {
-            const destination = new URL(url);
-            if (key === 'zone1' && validRunId(state.runId))
-                destination.searchParams.set('passportRun', state.runId);
-            launch.href = destination.href;
-        }
+        if (validUrl(url))
+            launch.href = url;
         else
             document.getElementById('guideError').textContent = '目前尚未設定有效網址，請洽策展人。';
         dialog.showModal();
