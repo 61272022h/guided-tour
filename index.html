@@ -2927,7 +2927,7 @@
         </div>
         <div id="pendingBar" hidden>
             <div class="waiting-line">
-                <p id="pendingText" role="status"></p>
+                <div><p id="pendingText" role="status"></p><p class="text-xs" style="color:#63451c">展間可留在另一分頁。確認體驗完成後再按右側按鈕。</p></div>
                 <button id="confirmEvent" class="action" type="button" onclick="confirmCurrent()"></button>
             </div>
         </div>
@@ -3104,8 +3104,8 @@
             <h2 id="guideTitle" class="panel-title" tabindex="-1"></h2>
             <p id="guideSummary" class="panel-copy"></p>
             <ol id="guideSteps" class="guide-steps"></ol>
-            <p id="guideFooter" class="info-copy">展間會在目前分頁開啟。完成後按展間的「回到護照領章」；若沒有該按鈕，請用瀏覽器上一頁返回。</p>
-            <a id="guideLaunch" class="action mt-4" target="_self"></a>
+            <p id="guideFooter" class="info-copy">展間會在新分頁開啟，這本護照會留在原分頁。完成後切回護照，按「我已完成，填寫回饋」。</p>
+            <a id="guideLaunch" class="action mt-4" target="_blank" rel="noopener noreferrer"></a>
             <p id="guideError" class="error-label" role="status"></p>
         </div>
     </dialog>
@@ -3151,16 +3151,16 @@
                     </label>
                 </div>
             </fieldset>
-            <label class="feedback-field" for="feedbackLearning">
-                玩完後，你對這個主題有更了解嗎？
-                        
-                <select id="feedbackLearning" required>
-                    <option value="" selected disabled>請選擇</option>
-                    <option value="更了解了">更了解了</option>
-                    <option value="知道一點">知道一點</option>
-                    <option value="還是不太了解">還是不太了解</option>
-                </select>
-            </label>
+            <fieldset class="feedback-field" style="border:0;padding:0;margin-left:0;margin-right:0">
+                <legend>玩完後，我對這個展間的主題更加了解。 <span class="text-stone-500">（必填）</span></legend>
+                <div class="rating-options">
+                    <label class="rating-option"><input type="radio" name="feedbackLearning" value="1" required><b>1</b><span>非常不同意</span></label>
+                    <label class="rating-option"><input type="radio" name="feedbackLearning" value="2"><b>2</b><span>不同意</span></label>
+                    <label class="rating-option"><input type="radio" name="feedbackLearning" value="3"><b>3</b><span>普通</span></label>
+                    <label class="rating-option"><input type="radio" name="feedbackLearning" value="4"><b>4</b><span>同意</span></label>
+                    <label class="rating-option"><input type="radio" name="feedbackLearning" value="5"><b>5</b><span>非常同意</span></label>
+                </div>
+            </fieldset>
             <label class="feedback-field" for="feedbackComment">
                 還有什麼想告訴策展團隊？（選填）
                         
@@ -3747,7 +3747,7 @@
         }
         practice = state.status.zone3 === 'completed';
         if (!practice && !returnedActivities.has('zone3')) {
-            showToast('完成第 3 區網站並回到護照後，會自動開啟小測驗。');
+            showToast('請先開啟第 3 區，完成體驗後按待領章按鈕答題。');
             return;
         }
         if (!practice && state.quizCorrect === QUESTIONS.length) {
@@ -3950,6 +3950,7 @@
                 try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(best)); } catch (_) {}
                 return {entry:best,kind:'session'};
             }
+            return undefined;
         }
         for (const key of ['sessionStorage']) {
             try {
@@ -4014,14 +4015,12 @@
         state.visitorName = typeof value.visitorName === 'string' ? value.visitorName : '';
         state.quizCorrect = Number.isInteger(value.quizCorrect) ? Math.max(0, Math.min(QUESTIONS.length, value.quizCorrect)) : 0;
         state.zone3Opened = value.zone3Opened === true || isStamped('zone3') || state.quizCorrect > 0;
-        if (state.quizCorrect === QUESTIONS.length)
-            state.status.zone3 = 'completed';
+        // 答完題仍需送出回饋，才會真正蓋章。
         const migratePrematureAdvocacy = !isStamped('hall1') && !advocacyUnlocked() && state.hall1Steps.padletDone;
         if (migratePrematureAdvocacy)
             state.hall1Steps.padletDone = false;
         // 舊護照可能在寫入最後一個步驟後就離開，依完整的兩步紀錄補回該章。
-        if (state.hall1Steps.npcDone && state.hall1Steps.padletDone)
-            state.status.hall1 = 'completed';
+        // 保留兩步完成狀態，回饋送出後再蓋章。
         state.pending = Array.isArray(value.pending)
         ? [...new Set(value.pending.filter(key => activities.includes(key) && !stepDone(key)))] : [];
         if (!isStamped('hall1') && !advocacyUnlocked()) {
@@ -4140,15 +4139,15 @@
         let summary = station.highlight;
         if (key === 'npc') {
             summary = '認識飯糰小農與惜食任務，這是廚餘 101 的第一個步驟。';
-            steps = ['在目前分頁閱讀飯糰小農介紹。', '看完後切回護照，再走訪其他四個展區。', '四區完成後回到入口參與 Padlet 倡議留言，取得廚餘 101 印章。'];
+            steps = ['在新分頁閱讀飯糰小農介紹。', '看完後切回護照，再走訪其他四個展區。', '四區完成後回到入口參與 Padlet 倡議留言，取得廚餘 101 印章。'];
         } else if (key === 'padlet') {
             summary = '分享你走訪四個展區後的想法，完成最後的倡議活動。';
             steps = ['先完成飯糰小農介紹與四個展區，Padlet 才會解鎖。', '在 Padlet 留下你對惜食或展覽的想法。', '返回護照，按「我已經留言了」確認後領取惜食偵探章。'];
         } else if (key === 'zone3') {
             summary = '認識食材從產地到餐桌的身分線索，回到護照後完成 3 題小測驗。';
-            steps = ['在目前分頁探索展間內容並完成互動。', '返回護照後按待領章按鈕，即可開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
+            steps = ['在新分頁探索展間內容並完成互動，保留護照分頁。', '返回護照後按待領章按鈕，即可開啟展後小測驗。', '答對 3 題即可獲得溯源達人章。'];
         } else {
-            steps = ['在目前分頁開啟展間互動。', '依照畫面提示完成體驗。', '返回護照後按領章按鈕，填寫回饋並送出即可領章。'];
+            steps = ['在新分頁開啟展間互動，保留護照分頁。', '依照畫面提示完成體驗。', '返回護照後按領章按鈕，填寫回饋並送出即可領章。'];
         }
 
         const dialog = document.getElementById('stationGuideDialog');
@@ -4161,7 +4160,7 @@
         ? '體驗結束後返回護照。廚餘 101 需要完成介紹和 Padlet 留言兩步才能蓋章。'
         : key === 'zone3'
         ? '完成展間體驗後返回護照，答對 3 題即可蓋章。'
-        : '展間會在目前分頁開啟。完成後按展間的「回到護照領章」；若沒有該按鈕，請用瀏覽器上一頁返回。';
+        : '展間會在新分頁開啟，這本護照會留在原分頁。完成後切回護照，按「我已完成，填寫回饋」。';
         const list = document.getElementById('guideSteps');
         list.replaceChildren(...steps.map(text => {
             const item = document.createElement('li');
@@ -4172,6 +4171,7 @@
         launch.textContent = key === 'npc' ? '前往飯糰小農介紹 ↗'
         : key === 'padlet' ? '前往 Padlet 留言 ↗'
         : key === 'zone3' ? '開啟三章一 Q 神探團 ↗' : '開始展間體驗 ↗';
+        launch.textContent += '（新分頁）';
         launch.hidden = !validUrl(url);
         launch.removeAttribute('href');
         if (validUrl(url)) {
@@ -4304,10 +4304,10 @@
         const action = {
             npc: '我看完介紹了',
             padlet: '我已經留言了',
-            zone3: '完成體驗，回護照答題'
+            zone3: '我已完成，開始答題'
         };
         document.getElementById('pendingText').textContent = label[key] || shortNames[key] + ' · 看完後請領章';
-        document.getElementById('confirmEvent').textContent = action[key] || '我已完成體驗，領取印章';
+        document.getElementById('confirmEvent').textContent = action[key] || '我已完成，填寫回饋';
     }
 
     // 內部統一蓋章函式
@@ -4337,7 +4337,7 @@
         const id = feedbackStation;
         const station = STATIONS.find(item => item.id === id);
         const rating = document.querySelector('input[name="feedbackRating"]:checked')?.value;
-        const learning = document.getElementById('feedbackLearning').value;
+        const learning = document.querySelector('input[name="feedbackLearning"]:checked')?.value;
         const error = document.getElementById('feedbackError');
         if (!station || !rating || !learning) {
             error.textContent = '請完成評分與收穫題。';
@@ -4730,12 +4730,17 @@
             cloudRows = result.rows;
             const latest = new Map();
             cloudRows.filter(r => r.type === 'passport').forEach(r => latest.set(r.recordId,r));
-            status.textContent = '共 ' + latest.size + ' 本護照，' + cloudRows.filter(r => r.type === 'wish').length + ' 筆留言。';
+            status.textContent = '共 ' + latest.size + ' 本護照，' + cloudRows.filter(r => r.type === 'wish').length + ' 筆留言，' + cloudRows.filter(r => r.type === 'feedback').length + ' 筆回饋。';
             const list = byId('cloudAdminList');
             list.replaceChildren();
             for (const r of [...latest.values()]) {
                 const line = document.createElement('p');
                 line.textContent = r.data.name + ' · ' + r.data.stamps.filter(Boolean).length + '/5 枚章';
+                list.appendChild(line);
+            }
+            for (const r of cloudRows.filter(r => r.type === 'feedback')) {
+                const line = document.createElement('p');
+                line.textContent = '回饋 · ' + r.data.station + ' · 喜好 ' + r.data.rating + '/5 · 更加了解 ' + r.data.learning + '/5' + (r.data.comment ? ' · ' + r.data.comment : '');
                 list.appendChild(line);
             }
             for (const r of cloudRows.filter(r => r.type === 'wish')) {
@@ -4798,7 +4803,7 @@
             return '"' + text.replace(/"/g, '""') + '"';
         };
         const rows = [
-        ['展間', '體驗評分（1–5）', '主題理解', '文字回饋', '填寫時間'],
+        ['展間', '體驗評分（1–5）', '更加了解（1–5）', '文字回饋', '填寫時間'],
         ...feedbackRecords.map(row => [row.station, row.rating, row.learning, row.comment, whenText(row.submittedAt)])
         ];
         const csv = rows.map(row => row.map(cell).join(',')).join('\r\n');
@@ -5258,6 +5263,10 @@
         // 檢查互動網站是否帶著完成參數返回
         if (hasReader())
             checkUrlCompletionParam();
+        else if (new URLSearchParams(location.search).has('passportRun')) {
+            const note = document.getElementById('entryError');
+            if (note) note.textContent = '找不到原護照。請回到原本的護照分頁，或請現場人員協助。';
+        }
     });
 
     window.addEventListener('keydown', e => {
@@ -5265,7 +5274,27 @@
             closeAdminModal();
     });
     // 切換分頁只同步已記錄的進度。外站停留時間不能用來判斷遊戲結果。
+    const RETURN_PREFIX = 'lunch_passport_return_v1_';
+    function receiveExhibitReturn(message) {
+        if (!message || !hasReader() || message.run !== state.runId ||
+            !['zone1','zone2','zone3','zone4'].includes(message.station) ||
+            !state.pending.includes(message.station) || isStamped(message.station) ||
+            typeof message.request !== 'string') return false;
+        try { localStorage.setItem(RETURN_PREFIX + 'ack_' + message.request, '1'); } catch (_) {}
+        const key = message.station;
+        state.pending = [...state.pending.filter(k => k !== key), key];
+        returnedActivities.add(key);
+        saveState();
+        renderAll();
+        // 展間的「回到護照領章」是明確操作，開啟回饋或測驗。
+        // 只有送出回饋後才會蓋章。
+        confirmCurrent();
+        return true;
+    }
     window.addEventListener('storage', event => {
+        if (event.key?.startsWith(RETURN_PREFIX + 'request_') && event.newValue) {
+            try { receiveExhibitReturn(JSON.parse(event.newValue)); } catch (_) {}
+        }
         if (event.key === FEEDBACK_STORAGE_KEY) {
             feedbackRecords = readFeedbackRecords();
             renderRecords();
